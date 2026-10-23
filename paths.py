@@ -12,6 +12,7 @@ SERIES = os.path.abspath(os.environ.get('WBS_SERIES') or os.path.join(EDITOR, '.
 ARCHIVE = os.path.abspath(os.environ.get('WBS_ARCHIVE') or os.path.join(EDITOR, '..', '2026'))
 SERIES_AS = 'YOU_TUBE'       # the series' name among the archive's paths
 LOGS = os.path.join(EDITOR, 'logs')
+os.makedirs(LOGS, exist_ok=True)
 
 
 def full(*parts):
