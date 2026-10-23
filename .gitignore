@@ -1,0 +1,15 @@
+# youtube-editor: only the code goes to git.
+
+# Voice models and the TTS environment (Piper), face models (OpenCV cascades)
+.tts/
+.models/
+*.onnx
+
+# Generated or local state
+editor_data.js
+.picture_looks.json
+render_queue.json
+logs/
+*.log
+__pycache__/
+*.pyc
