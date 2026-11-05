@@ -1,33 +1,58 @@
-# youtube-editor: the Ward-Beck series editor and build
+# youtube-editor: a project's video editor and build
 
-The tools that make the "Unmistakably Ward-Beck" YouTube series from the WBSps.ca archive. The episodes themselves (scripts,
-edit decision lists, your edits) are in their own repository, `YOU_TUBE`; the pictures are the archive's, in `2026/`.
+The tools that make a narrated picture-documentary series: a **project** (a folder with a `style.json` and one folder per
+episode: its script, edit decision list and your edits) is cut from a **media library** (the picture archive the
+episodes show). They were written for the "Unmistakably Ward-Beck" series (project `YOU_TUBE`, library `2026/`); what is
+particular to one project now lives in its `style.json`, and the code holds generic defaults.
 
 | File | What |
 |---|---|
-| `editor.py` | The editor's server: `python3 editor.py` opens `spript editor.html` at http://127.0.0.1:8767/editor/ |
+| `ops.py` | Everything the editor can be asked to do, once: list and load episodes, browse the library, suggest pictures, save edits, plan, render, preview. `editor.py` and the APK.audio bus worker (EDITORS.Video) both call it |
+| `editor.py` | The standalone web server over `ops.py`: `python3 editor.py` opens `spript editor.html` at http://127.0.0.1:8767/editor/ |
 | `spript editor.html` | The episode editor: the timeline, the shots, their pictures and moves; saves to `Episode …/edits.json` |
-| `build_series.py` | Builds the series: script, viewing page, shot list and edit decision list; `--no-video` plans only, `--episode 2.1` one episode |
-| `video.py` | Renders the shots, voices the script (Piper) and stitches the episode |
+| `build_series.py` | Builds the project: script, viewing page, shot list and edit decision list; `--no-video` plans only, `--episode 2.1` one episode |
+| `video.py` | Renders the shots, voices the script and stitches the episode |
+| `voice_bus.py` | The scratch voice from the voice_synth worker over the APK.audio bus, when `APK_VOICE_BUS` is set |
 | `edl_history.py` | The kept versions of each edit decision list, and what changed between them |
-| `style.py` | Reads the series' style guide, `YOU_TUBE/style.json` |
-| `paths.py` | Where the series and the archive are |
+| `style.py` | Reads the project's style guide, `<project>/style.json` |
+| `paths.py` | Where the project, the library and the editor's own state are |
 
 ## Where things are
 
-By default the three folders sit side by side:
+| Setting | What | When unset |
+|---|---|---|
+| `APK_VIDEO_PROJECT` | the project folder | `WBS_SERIES`, else `../YOU_TUBE` beside this folder |
+| `APK_VIDEO_LIBRARY` | the media library | `WBS_ARCHIVE`, else `../2026` beside this folder |
+| `APK_VIDEO_STATE` | logs, render queue, picture-look cache, `editor_data.js` | this folder |
+| `APK_VOICE_BUS` | the broker (`host` or `host:port`) to ask voice_synth for the scratch voice | Piper in `.tts/` |
+| `APK_FILE_STORE` | where voice_synth's wav is read from | `http://Storage-Portal` |
+| `APK_TTS_DIR` | Piper and its voices | `.tts/` |
+| `APK_VIDEO_MODELS` | OpenCV's face cascades | `.models/`, else OpenCV's own |
 
-    WBSps.ca/youtube-editor   this repository
-    WBSps.ca/YOU_TUBE         the series: an episode per folder
-    WBSps.ca/2026             the archive
+So the Ward-Beck checkout works as it did: the three folders side by side, or `WBS_SERIES` / `WBS_ARCHIVE`.
 
-Set `WBS_SERIES` or `WBS_ARCHIVE` to use other places. Episodes name every file as if the series sat inside the archive at
-`YOU_TUBE/`, so `Products/…` is an archive picture and `YOU_TUBE/Episode 1 - …/video/voice.wav` is in the series; the
-editor's server serves the same names.
+Episodes name every file by one path, as if the project sat inside the library under its mount name: `Products/…` is a
+library picture and `YOU_TUBE/Episode 1 - …/video/voice.wav` is in the project.
+
+## The project's style.json
+
+Beside the look, pace, camera, mix and voice:
+
+| Section | Keys |
+|---|---|
+| `series` | `title`, `subtitle`, `author`, `sites`, `video_prefix` (the videos' file names), `closing_sub` (the last card), `footer` (the pages'), `overview_name` (`<name>.md` / `.html`); `{sites}`, `{title}`, `{author}` fill in |
+| `project` | `mount` (the project's name among library paths; default: its folder's name), `strip_prefixes` (taken off older names first) |
+| `library` | `drawings_db` (a SQLite title-block catalogue saying which files are drawings), `people` (the initials on drawings) |
+| `heuristics` | how the library's file names read: `year_epoch`, `product_folders`, `code_variant`, `score`, `doc_name`, `drawn`, `drawing`, `not_photo_name`, `page_name`, `private`, `code_folder`, `console`, and the `_extra` word lists `generic_names_extra`, `caption_skip_extra`, `not_names_extra`, `stop_caps_extra`, `suggest_stop_extra` |
+
+Every key is optional. `YOU_TUBE/style.json` carries the Ward-Beck values, and its build is byte-identical to the one
+before they moved there.
 
 ## Not in git
 
 The voices and the TTS program (`.tts/`, about 430 MB), the face models (`.models/`), the picture-look cache, the render
-queue and the logs stay on this disk. The rendered video and the pictures stay offline too, in `YOU_TUBE` and `2026`.
+queue and the logs stay on this disk. The rendered video and the pictures stay offline too, in the project and the
+library.
 
-Needs: Python 3, ffmpeg, ImageMagick, OpenCV (`python3-opencv`), Piper in `.tts/bin/piper` with its voices in `.tts/voices/`.
+Needs: Python 3, ffmpeg, ImageMagick, OpenCV (`python3-opencv`), and Piper in `.tts/bin/piper` with its voices in
+`.tts/voices/` (or the voice_synth worker, with `paho-mqtt`).

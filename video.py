@@ -8,7 +8,8 @@ Shots (one per slide, cached by what they are made of, so only new or changed sl
   lift   a drawing the archive has traced: the scan dims and the traced CAD line work lifts off it, with its shadow
 Each shot fades in and out of black, carries a small caption, and has no sound (they are clean b-roll as well).
 
-Voice-over (one chunk per beat): vo/recorded/NN.wav if you recorded it, else Piper (.tts/) as a scratch voice,
+Voice-over (one chunk per beat): vo/recorded/NN.wav if you recorded it, else a scratch voice: the voice_synth worker
+over the bus when APK_VOICE_BUS names a broker (voice_bus.py), else Piper (.tts/),
 else silence timed at 150 words a minute. Each beat's shots cut on the words that name them (plan_episode), written out as
 an edit decision list (edl.json for editor.py, episode.edl for an NLE); stitched: shots back to back, the voice under them.
 """
@@ -19,7 +20,7 @@ W, H, FPS = 1920, 1080, 30
 RENDER_FPS = 200            # moves are rendered at this rate, then blended down to FPS (smooth motion, natural blur)
 BLUR = 7                    # render frames blended into each output frame (7/200 s, about a 360-degree shutter at 30)
 CW, CH = 3840, 2160          # canvas the moves are cut from (2x, so slow zooms stay smooth)
-# the look, the pace and the camera come from the style guide (YOU_TUBE/style.json; use_style applies an episode's own)
+# the look, the pace and the camera come from the style guide (<project>/style.json; use_style applies an episode's own)
 PAPER, INK, ACCENT = '#f3efe4', '#1c1c1c', '#b0412e'
 FONT = '/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf'
 FONT_R = '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf'
@@ -31,11 +32,13 @@ FACE_RATE = 0.3                    # pulling out from the people in a photo: at 
 SPAN = 0.5                         # no move travels more than half the page, or zooms more than this
 VERSION = 5                  # bump to render every shot again
 import paths as P
+import voice_bus
 HERE = P.EDITOR       # youtube-editor/: with the voices (.tts) and face models (.models)
-ARCHIVE = P.ARCHIVE   # 2026/
-PIPER = os.path.join(HERE, '.tts', 'bin', 'piper')
-VOICE = os.path.join(HERE, '.tts', 'voices', 'en_GB-cori-high.onnx')   # British female (Piper 'Cori', high quality)
-READER = os.path.join(HERE, '.tts', 'voices', 'en_US-ryan-high.onnx')  # «quoted documents», read in a second voice
+ARCHIVE = P.ARCHIVE   # the media library
+TTS = os.environ.get('APK_TTS_DIR') or os.path.join(HERE, '.tts')    # Piper and its voices, for a voice made here
+PIPER = os.path.join(TTS, 'bin', 'piper')
+VOICE = os.path.join(TTS, 'voices', 'en_GB-cori-high.onnx')   # British female (Piper 'Cori', high quality)
+READER = os.path.join(TTS, 'voices', 'en_US-ryan-high.onnx')  # «quoted documents», read in a second voice
 TTS_RATE = 22050
 LENGTH_SCALE, SENTENCE_SILENCE = 1.0, 0.35   # the voice's pace: how drawn out its words are, and the pause between sentences
 
@@ -44,6 +47,7 @@ def use_style(st):
     """Take the look, pace, camera and voices from a style guide (style.load())."""
     global PAPER, INK, ACCENT, FONT, FONT_R, TITLE_SIZE, CAPTION_SIZE, CARD_DARKEN, FADE, HANDLE, PAN_RATE, ZOOM_RATE, FACE_RATE, SPAN
     global ZMAX, ZMIN, PANEL_BG, CUT_MIN_PIC, VOICE, READER, LEAD, TAIL, LENGTH_SCALE, SENTENCE_SILENCE
+    use_heuristics(st)
     lk, pc, cam, vc = st.get('look', {}), st.get('pace', {}), st.get('camera', {}), st.get('voice', {})
     PAPER, INK, ACCENT = lk.get('paper', PAPER), lk.get('ink', INK), lk.get('accent', ACCENT)
     FONT, FONT_R = lk.get('font', FONT), lk.get('font_regular', FONT_R)
@@ -60,7 +64,7 @@ def use_style(st):
     FACE_RATE, ZMAX, ZMIN = cam.get('people_rate', FACE_RATE), cam.get('zoom_max', ZMAX), cam.get('zoom_min', ZMIN)
     for name, key in (('VOICE', 'narrator'), ('READER', 'reader')):
         if vc.get(key):
-            globals()[name] = os.path.join(HERE, '.tts', 'voices', vc[key] + '.onnx')
+            globals()[name] = os.path.join(TTS, 'voices', vc[key] + '.onnx')
 
 
 def run(cmd):
@@ -82,7 +86,7 @@ def size_of(path):
 # ---------------------------------------------------------------- pictures to canvases
 
 def _rotations():
-    """The archive's turns (_catalog/rotation.js, make_rotation.py): {2026 path: degrees counter-clockwise},
+    """The archive's turns (_catalog/rotation.js, make_rotation.py): {library path: degrees counter-clockwise},
     with your corrections (timelines/data/rotation_overrides.json) winning, as they do there."""
     turns = {}
     try:
@@ -487,8 +491,9 @@ def render_broll(job):
     return out
 
 
-DRAWING = re.compile(r"SCHEMATIC|FUNCTIONAL|LAYOUT|OUTLINE|WIRING|DIAGRAM|FRONT PANEL| - DRN |\b\d{2,4}-0[1-9]-\d{3}\b", re.I)
-CONSOLE = re.compile(r"Consoles/|console|Renaissance|L3242|L2042|M1204|M2406|M2484|M1002|M1022|M1025|M1026|baby Beck|Green Giant|Ash and Wood", re.I)
+# Which pictures get which moves, by name (style.json "heuristics": "drawing", "console"; None: nothing matches)
+DRAWING = re.compile(r"SCHEMATIC|FUNCTIONAL|LAYOUT|OUTLINE|WIRING|DIAGRAM|FRONT PANEL", re.I)
+CONSOLE = None          # a wide subject (a console, a room) the camera starts wide on and goes slowly toward
 
 
 def moves_for(src, up=(0, '')):
@@ -500,11 +505,11 @@ def moves_for(src, up=(0, '')):
     if (up[0] in (90, 270)) != (up[1] in ('RightTop', 'LeftBottom', 'LeftTop', 'RightBottom')):
         w, h = h, w
     a, name = w / h, os.path.basename(src)
-    if DRAWING.search(name):
+    if DRAWING and DRAWING.search(name):
         cycle = (('settle', 'pan_r', 'dive', 'settle_out', 'sweep', 'reveal', 'settle_b', 'pan_l', 'dive_b', 'settle_in',
                   'sweep_up', 'reveal_b', 'settle_up') if a >= 1.1
                  else ('settle_up', 'tilt_d', 'dive', 'settle_out', 'reveal', 'settle', 'sweep', 'dive_b', 'settle_in'))
-    elif CONSOLE.search(src) and a >= .8:
+    elif CONSOLE and CONSOLE.search(src) and a >= .8:
         cycle = ('console_in', 'settle_out', 'settle_in', 'settle')
     elif a < .9:                     # pages: scroll from the top down, rest on their head, or a slow push into them
         cycle = ('scroll', 'settle_top', 'push', 'settle_out', 'settle_in')
@@ -516,7 +521,19 @@ def moves_for(src, up=(0, '')):
 
 # ---------------------------------------------------------------- people, and a gentle camera
 
-MODELS = os.path.join(HERE, '.models')    # OpenCV's face cascades (opencv/data/haarcascades)
+def _models():
+    """OpenCV's face cascades (opencv/data/haarcascades): APK_VIDEO_MODELS, else .models beside this file, else OpenCV's own."""
+    for d in (os.environ.get('APK_VIDEO_MODELS'), os.path.join(HERE, '.models')):
+        if d and os.path.isdir(d):
+            return d
+    try:
+        import cv2
+        return cv2.data.haarcascades
+    except (ImportError, AttributeError):
+        return '/usr/share/opencv4/haarcascades'
+
+
+MODELS = _models()
 _CASCADES = None
 
 
@@ -719,8 +736,15 @@ def wav_seconds(path):
         return w.getnframes() / w.getframerate()
 
 
+def voice_id(model):
+    """A Piper voice's name, as the voice_synth worker knows it: en_GB-cori-high."""
+    return os.path.splitext(os.path.basename(model))[0]
+
+
 def voice_chunk(text, vo_dir, n):
-    """The beat's voice as 22050 Hz mono 16-bit: your recording, else Piper, else None (silence)."""
+    """The beat's voice as 22050 Hz mono 16-bit: your recording, else the scratch voice (the voice_synth worker over the
+    bus when APK_VOICE_BUS is set, else Piper here), else None (silence). Each piece is cached by what it is made of, so a
+    voice made here and one made by the worker from the same voice and words are the same file to the plan."""
     os.makedirs(os.path.join(vo_dir, 'recorded'), exist_ok=True)
     os.makedirs(os.path.join(vo_dir, 'tts'), exist_ok=True)
     rec = os.path.join(vo_dir, 'recorded', f'{n:02d}.wav')
@@ -730,7 +754,8 @@ def voice_chunk(text, vo_dir, n):
             run(['ffmpeg', '-v', 'error', '-y', '-i', rec, '-ac', '1', '-ar', str(TTS_RATE), '-sample_fmt', 's16', out])
         return out
     words = said(spoken(text))
-    if not words or not (os.path.exists(PIPER) and os.path.exists(VOICE)):
+    by_bus = voice_bus.enabled()
+    if not words or not (by_bus or (os.path.exists(PIPER) and os.path.exists(VOICE))):
         return None
     pace = (LENGTH_SCALE, SENTENCE_SILENCE)
     out = os.path.join(vo_dir, 'tts', f'{n:02d}-piper-{key_of(os.path.basename(VOICE), os.path.basename(READER), words, *pace)}.wav')
@@ -740,9 +765,11 @@ def voice_chunk(text, vo_dir, n):
     parts = [(t.strip(), i % 2 == 1) for i, t in enumerate(re.split(r'[«»]', words)) if t.strip(' .,')]
     pieces = []
     for k, (t, quoted) in enumerate(parts):
-        model = READER if quoted and os.path.exists(READER) else VOICE
+        model = READER if quoted and (by_bus or os.path.exists(READER)) else VOICE
         f = os.path.join(vo_dir, 'tts', f'{n:02d}-part{k}-{key_of(os.path.basename(model), t, *pace)}.wav')
-        if not os.path.exists(f):
+        if not os.path.exists(f) and by_bus:
+            voice_bus.speak(t, voice_id(model), LENGTH_SCALE, SENTENCE_SILENCE, f, rate=TTS_RATE)
+        elif not os.path.exists(f):
             subprocess.run([PIPER, '-m', model, '-f', f, '--sentence_silence', str(SENTENCE_SILENCE),
                             '--length_scale', str(LENGTH_SCALE)], input=t, text=True,
                            capture_output=True, check=True)
@@ -784,14 +811,36 @@ CUT_MIN_BASE = {'lift': 6.0, 'xfade': 5.5, 'triple': 5.5, 'card': 3.5, 'face': 6
 CUT_MIN_PIC_BASE = 4.0
 CUT_MIN, CUT_MIN_PIC = dict(CUT_MIN_BASE), CUT_MIN_PIC_BASE
 NOT_NAMES = set("""The This That These Those From With Front Panel Schematic Drawing Page Photo Img Module Modules Series Console
-    Consoles Ward Beck Systems Inside Archived Promo Brochure Circuit Description Manual Issue Drawn Checked Sheet Cover Model Unit
+    Consoles Systems Inside Archived Promo Brochure Circuit Description Manual Issue Drawn Checked Sheet Cover Model Unit
     Card Cards And For Its Our Your Their When What Where Who How Why Then Here There Before After Every Each One Two Three Four
     Five Six Seven Eight Nine Ten Picture Detail Rear Side Top View Close Data Spec Information Block Diagram Layout Outline
     Functional Wiring Price List New Old First Second Third Last Doc Pdf Jpg Png Assembly Amplifier Amplifiers Equalizer Filter
     Power Supply Supplies Meter Meters Board Boards Rack Frame Studio Studios Radio Television Broadcast Broadcaster Canadian
     Canada Electronics Magazine Press Advertisement Image Photos Pictures""".split())
-STOP_CAPS = {'AD', 'DOC', 'IMG', 'DRN', 'ISS', 'CKD', 'ENG', 'PDF', 'JPG', 'PNG', 'WBS', 'WBSPS', 'PHOTO', 'PROMO', 'TOC', 'DSC', 'VU'}
+STOP_CAPS = {'AD', 'DOC', 'IMG', 'DRN', 'ISS', 'CKD', 'ENG', 'PDF', 'JPG', 'PNG', 'PHOTO', 'PROMO', 'TOC', 'DSC', 'VU'}
+_NOT_NAMES, _STOP_CAPS = frozenset(NOT_NAMES), frozenset(STOP_CAPS)       # the generic ones; a project's style adds its own
 CODE = re.compile(r"^[A-Z]{1,3}-?\d{2,5}[A-Z]{0,3}$")
+
+
+def use_heuristics(st):
+    """How a project's file names read (style.json "heuristics"): which are drawings and wide subjects, and the words that
+    are never names or call signs (not_names_extra, stop_caps_extra: added to the generic ones)."""
+    global DRAWING, CONSOLE, NOT_NAMES, STOP_CAPS
+    h = st.get('heuristics') if isinstance(st, dict) else None
+    h = h if isinstance(h, dict) else {}
+    if 'drawing' in h:
+        DRAWING = re.compile(h['drawing'], re.I) if h['drawing'] else None
+    if 'console' in h:
+        CONSOLE = re.compile(h['console'], re.I) if h['console'] else None
+    NOT_NAMES = set(_NOT_NAMES) | set(h.get('not_names_extra') or ())
+    STOP_CAPS = set(_STOP_CAPS) | set(h.get('stop_caps_extra') or ())
+
+
+try:                          # the project's own, from the start (an episode's style.json overrides come with use_style)
+    import style as _style
+    use_heuristics(_style.load())
+except (OSError, ValueError):
+    pass
 
 
 def tokens(text):

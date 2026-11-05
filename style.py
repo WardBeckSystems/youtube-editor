@@ -1,4 +1,8 @@
-"""The series' style guide (YOU_TUBE/style.json): the settings every episode shares, with an episode's own STYLE on top."""
+"""The project's style guide (<project>/style.json): the settings every episode shares, with an episode's own STYLE on top.
+
+Besides the look, pace, camera and voice, it carries what is particular to one project: its titles and output names
+("series"), how its paths are named ("project") and how its library's file names are read ("heuristics"). Every key is
+optional; heuristic() gives the code's generic default for one that is missing."""
 import json, os
 
 import paths
@@ -17,6 +21,12 @@ def load(over=None):
     """The style guide, with an episode's overrides (its episode.py STYLE) merged in."""
     with open(PATH, encoding='utf-8') as f:
         return merged(json.load(f), over)
+
+
+def heuristic(st, key, default):
+    """style.json "heuristics": {key: value}, else the generic default."""
+    h = st.get('heuristics') if isinstance(st, dict) else None
+    return h[key] if isinstance(h, dict) and key in h else default
 
 
 def mix(st):

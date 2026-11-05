@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Build the Ward-Beck YouTube series: script (Markdown), viewing page (HTML) and shot list (CSV).
+"""Build a project's videos: per episode a script (Markdown), viewing page (HTML) and shot list (CSV).
 
-Every picture is a path relative to the archive root (2026/; see paths.py). The build stops if one is missing.
+Every picture is a path relative to the library's root (see paths.py). The build stops if one is missing.
+What is particular to one project (its titles, output names and how its library's file names read) is in its
+style.json ("series", "project", "heuristics", "library"); the code holds generic defaults.
 Each episode is also an edit decision list (Episode …/edl.json and episode.edl): script, shots, moves and the words they cut on.
 Run:   python3 build_series.py                  (--no-video: the pages and the edit decision lists only; --episode 2.1: just that one)
 Edit:  python3 editor.py                        ('spript editor.html': your changes go to Episode …/edits.json, applied here)
@@ -18,13 +20,13 @@ from urllib.parse import quote
 
 import paths as P
 TOOLS = P.EDITOR      # youtube-editor/: the build tools
-HERE = P.SERIES       # YOU_TUBE/: the series, an episode per folder
-ROOT = P.ARCHIVE      # 2026/
+HERE = P.SERIES       # the project: an episode per folder
+ROOT = P.ARCHIVE      # the media library
 
 
 def y(year):
-    """Archive year format: YYYY|n, n = years since 1967."""
-    return f"{year}|{year - 1967}"
+    """A year as the project writes it: YYYY, or YYYY|n with n the years since style.json heuristics.year_epoch."""
+    return f"{year}|{year - YEAR_EPOCH}" if YEAR_EPOCH is not None else f"{year}"
 
 
 # ---------------------------------------------------------------------------
@@ -32,14 +34,43 @@ def y(year):
 # (title, voice-over, pictures shown). Pictures are (path, caption).
 # ---------------------------------------------------------------------------
 
-import style as style_guide      # YOU_TUBE/style.json: the settings the episodes share
+import style as style_guide      # <project>/style.json: the settings the episodes share
 
 STYLE = style_guide.load()
-SERIES_TITLE = STYLE["series"]["title"]
-SERIES_SUB = STYLE["series"]["subtitle"]
-AUTHOR = STYLE["series"]["author"]
-SITES = STYLE["series"]["sites"]
-VIDEO_SERIES = STYLE["series"]["video_prefix"]      # the videos' file names start with this
+_SERIES = STYLE.get("series") or {}
+SERIES_TITLE = _SERIES.get("title") or P.SERIES_AS
+SERIES_SUB = _SERIES.get("subtitle", "")
+AUTHOR = _SERIES.get("author", "")
+SITES = _SERIES.get("sites", "")
+VIDEO_SERIES = _SERIES.get("video_prefix") or SERIES_TITLE      # the videos' file names start with this
+CLOSING_SUB = _SERIES.get("closing_sub", "{sites}").format(sites=SITES, title=SERIES_TITLE, author=AUTHOR)   # the last card
+FOOTER = _SERIES.get("footer", "Built by build_series.py · {sites}").format(sites=SITES, title=SERIES_TITLE, author=AUTHOR)
+OVERVIEW = _SERIES.get("overview_name", "Series")     # the project's overview: <OVERVIEW>.md and .html (and index.html)
+
+
+def _rx(key, default, flags=0):
+    """A heuristic regex from style.json, or None when it is empty (nothing matches)."""
+    v = style_guide.heuristic(STYLE, key, default)
+    return re.compile(v, flags) if v else None
+
+
+def _words(key, default):
+    """A heuristic word list: the generic default and style.json's <key>_extra."""
+    return list(default) + list(style_guide.heuristic(STYLE, key + "_extra", []))
+
+
+def _search(rx, text):
+    return bool(rx and rx.search(text))
+
+
+def _lib(key, default):
+    """A file of the library's own (style.json "library": {key: path}); '' for none."""
+    v = (STYLE.get("library") or {}).get(key, default)
+    return v or ""
+
+
+YEAR_EPOCH = style_guide.heuristic(STYLE, "year_epoch", None)
+PRODUCT_FOLDERS = tuple(style_guide.heuristic(STYLE, "product_folders", []))   # top folders of product and module photos
 
 # ---------------------------------------------------------------------------
 # Each episode lives in its own folder: Episode N - Title/episode.py holds all of it — EPISODE (script and timeline),
@@ -100,6 +131,7 @@ load_episodes()
 # pages of Ward-Beck's own manuals (episode.py CIRCUITS: [{code, title, narration, sources, pictures, cut?, after?}]).
 # Each becomes an "Inside the …" beat, placed after the first beat that names the module (else before the closing beat).
 CIRCUIT_TITLES = set()
+CODE_VARIANT = _rx("code_variant", "")      # a module code whose trailing letters name a variant (M460M is an M460)
 
 
 def apply_circuits():
@@ -111,7 +143,7 @@ def apply_circuits():
             pics = [(p, c) for p, c in it.get("pictures", []) if os.path.exists(P.full(p))]
             beat = (it.get("title") or f"Inside the {it['code']}", it["narration"], pics)
             code = it["code"].split("/")[0].strip()
-            base = re.sub(r"[A-Z]+$", "", code) if re.match(r"M\d+[A-Z]+$", code) else code
+            base = re.sub(r"[A-Z]+$", "", code) if _search(CODE_VARIANT, code) else code
             names = [n for n in (code, base) if n]
             after = it.get("after")       # a beat title to follow, when the module is not named where it belongs
             at = next((i + 1 for i, (t, x, pp) in enumerate(ep["beats"])
@@ -162,7 +194,7 @@ def ep_dir(ep):
 
 
 def video_name(ep):
-    """The episode's file in Videos/: 'The Ward-Beck Systems Story - Episode 1 - A Sound Idea.mp4'."""
+    """The episode's file in Videos/: '<series.video_prefix> - Episode 1 - A Sound Idea.mp4'."""
     return f"{VIDEO_SERIES} - {ep_dir(ep)}.mp4"
 
 
@@ -181,15 +213,14 @@ def check_paths():
 
 # ---------------------------------------------------------------- pulling archive material
 
+# How telling a file name is, as [regex on the upper-cased name, points] (style.json heuristics.score)
+SCORE = [(re.compile(rx), pts) for rx, pts in style_guide.heuristic(
+    STYLE, "score", [[r"FUNCTIONAL|SCHEMATIC|FRONT PANEL|LAYOUT|OUTLINE", 3], [r"IMG_|PROMO|PICTURE|FRONT|PHOTO", 3]])]
+
+
 def score(name):
     u = name.upper()
-    s = 0
-    if re.search(r" - DRN |FUNCTIONAL|SCHEMATIC|FRONT PANEL|LAYOUT|OUTLINE", u): s += 3
-    if re.search(r"IMG_|PROMO|WBSPS - (MODULE|CONSOLE)|PICTURE|FRONT|PHOTO|WARD BECK SYSTEMS", u): s += 3
-    if "PRICE LIST" in u: s -= 2
-    if " - DOC - " in u: s -= 1
-    if re.search(r" - P\d+ - ", u): s -= 1
-    return s
+    return sum(pts for rx, pts in SCORE if rx.search(u))
 
 
 def norm(name):
@@ -220,9 +251,9 @@ def candidates(spec):
 # A module's drawing dissolving into a photo of the module ("xfade"), and two or three photos sharing the frame, each with
 # its own slow zoom ("triple"). Drawings are known from the archive's title blocks (timelines/wbs_timeline.db), else by name.
 
-DOC_NAME = re.compile(r"SCHEMATIC|FUNCTIONAL|FRONT PANEL|LAYOUT|OUTLINE|WIRING|DIAGRAM| - DRN | - DOC - |SPEC SHEET|INFORMATION SHEET|"
-                      r"BROCHURE|MANUAL|OPTION FOR|\b\d{2,4}-0[1-9]-\d{3}\b", re.I)
-LOOKS_F = os.path.join(TOOLS, ".picture_looks.json")   # what each picture looks like, kept between builds
+DOC_NAME = _rx("doc_name", r"SCHEMATIC|FUNCTIONAL|FRONT PANEL|LAYOUT|OUTLINE|WIRING|DIAGRAM|SPEC SHEET|INFORMATION SHEET|"
+              r"BROCHURE|MANUAL", re.I)
+LOOKS_F = os.path.join(P.STATE, ".picture_looks.json")   # what each picture looks like, kept between builds
 try:
     _saved = json.load(open(LOOKS_F))
     LOOKS, SIGS = {k: tuple(v) for k, v in _saved.get("looks", {}).items()}, _saved.get("sigs", {})
@@ -269,9 +300,13 @@ class Shown:
 
 
 def _drawings():
+    """The library's drawings, known by their title blocks (style.json library.drawings_db: a SQLite catalogue)."""
     import sqlite3
+    db = _lib("drawings_db", "")
+    if not db or not os.path.exists(P.full(db)):
+        return set()
     try:
-        con = sqlite3.connect(f"file:{P.full('timelines', 'wbs_timeline.db')}?mode=ro", uri=True)
+        con = sqlite3.connect(f"file:{P.full(db)}?mode=ro", uri=True)
         shas = {h for (h,) in con.execute("SELECT DISTINCT sha256 FROM title_blocks WHERE dtype_name != '' OR number != ''")}
         return {d for d, h in con.execute("SELECT dest, sha256 FROM files") if h in shas}
     except sqlite3.Error:
@@ -300,15 +335,19 @@ def looks(rel):
 
 def is_doc(rel):
     """A drawing (by its title block or its name), or a page: a sheet, brochure or manual page (bright, nothing dark on it)."""
-    if rel in DRAWINGS or DOC_NAME.search(os.path.basename(rel)) or rel.lower().endswith(".pdf"):
+    if rel in DRAWINGS or _search(DOC_NAME, os.path.basename(rel)) or rel.lower().endswith(".pdf"):
         return True
     mean, dark, _ = looks(rel)
     return mean >= .85 and dark < .02
 
 
+NOT_PHOTO_NAME = _rx("not_photo_name", r"_small|^\d+px-|PRICE|\bTOC\b|COVER", re.I)   # names that are never a photo
+PAGE_NAME = _rx("page_name", r"BROCHURE|MANUAL|PRICE|COVER", re.I)     # names of pages: brochures, manual pages, price lists
+
+
 def is_photo(rel):
     name = os.path.basename(rel)
-    if not is_image(rel) or re.search(r" - P\d+[ .]|_small|^\d+px-|PRICE|\bTOC\b|COVER", name, re.I) or rel in DRAWINGS or DOC_NAME.search(name):
+    if not is_image(rel) or _search(NOT_PHOTO_NAME, name) or rel in DRAWINGS or _search(DOC_NAME, name):
         return False
     mean, dark, colour = looks(rel)
     return colour > .01 and (mean < .85 or dark > .04)
@@ -334,7 +373,7 @@ def folders_of(title, pics, specs):
     out = []
     for p in [p for p, _ in pics] + [sp if isinstance(sp, str) else sp[0] for sp in specs]:
         d = p if os.path.isdir(P.full(p)) else os.path.dirname(p)
-        if d.split("/")[0] in ("Modules", "Products") and d.count("/") >= 2 and d not in out:
+        if d.split("/")[0] in PRODUCT_FOLDERS and d.count("/") >= 2 and d not in out:
             out.append(d)
     m = re.match(r"Inside (?:the )?(\S+)", title)
     if m:
@@ -343,7 +382,7 @@ def folders_of(title, pics, specs):
     return out
 
 
-MODULE_DIRS = [os.path.join(top, cat, code) for top in ("Modules", "Products") if os.path.isdir(P.full(top))
+MODULE_DIRS = [os.path.join(top, cat, code) for top in PRODUCT_FOLDERS if os.path.isdir(P.full(top))
                for cat in sorted(os.listdir(P.full(top))) if os.path.isdir(P.full(top, cat))
                for code in sorted(os.listdir(P.full(top, cat))) if os.path.isdir(P.full(top, cat, code))]
 
@@ -407,7 +446,7 @@ def beauty(n, title, pics, specs, room_for, shown, state):
             if d in state["xfaded"]:
                 continue
             fs = files_in(d)
-            docs = sorted((f for f in fs if is_doc(f) and not PRIVATE.search(f) and not shown.has(f)),
+            docs = sorted((f for f in fs if is_doc(f) and not _search(PRIVATE, f) and not shown.has(f)),
                           key=lambda f: (not re.search(r"FRONT PANEL", f, re.I), not re.search(r"SCHEMATIC|SPEC|INFORMATION", f, re.I)))
             photos = [f for f in fs if is_photo(f) and aspect(f) and not shown.has(f)]
             if docs and photos:
@@ -425,7 +464,8 @@ def beauty(n, title, pics, specs, room_for, shown, state):
     return shots
 
 
-GENERIC = re.compile(r"(?i)^(img|dsc|dscn|p|scan|file|image|picture|photo|untitled|copy|doc|wbs|wbsps|\d+|[_\-\s.]+)+$")
+GENERIC = re.compile(r"(?i)^(" + "|".join(_words("generic_names", ("img", "dsc", "dscn", "p", "scan", "file", "image", "picture",
+                                                                   "photo", "untitled", "copy", "doc"))) + r"|\d+|[_\-\s.]+)+$")
 
 
 def weak(rel):
@@ -437,10 +477,10 @@ def weak(rel):
     return plain and score(os.path.basename(rel)) <= 3 and not is_photo(rel)
 
 
-PRIVATE = re.compile(r"(?i)wbsPS-NOT UPLOADED|\.(eml|msg)$")
+PRIVATE = _rx("private", r"(?i)\.(eml|msg)$")      # never shown in a cross-fade
 
 
-DRAWN = re.compile(r"LAYOUT|OUTLINE|FRONT PANEL|WIRING|DIAGRAM|FUNCTIONAL| - DRN |\b\d{2,4}-0[1-9]-\d{3}\b", re.I)
+DRAWN = _rx("drawn", r"LAYOUT|OUTLINE|FRONT PANEL|WIRING|DIAGRAM|FUNCTIONAL", re.I)
 
 
 def kind_of(rel):
@@ -448,12 +488,12 @@ def kind_of(rel):
     name = os.path.basename(rel)
     if re.search(r"SCHEMATIC", name, re.I):
         return "schematic"
-    if rel in DRAWINGS or DRAWN.search(name):
+    if rel in DRAWINGS or _search(DRAWN, name):
         return "drawing"
     mean, dark, colour = looks(rel)                 # a photo by how it looks (archive names call every document "DOC")
-    if not is_image(rel) or re.search(r" - P\d+[ .]|BROCHURE|MANUAL|PRICE|COVER", name, re.I) or (mean >= .85 and dark < .02) or colour <= .01:
+    if not is_image(rel) or _search(PAGE_NAME, name) or (mean >= .85 and dark < .02) or colour <= .01:
         return "page"
-    return "product" if rel.startswith(("Modules/", "Products/")) else "photo"
+    return "product" if rel.startswith(tuple(f + "/" for f in PRODUCT_FOLDERS)) else "photo"
 
 
 def gather(specs, n, used, tally=None, shares=None):
@@ -493,14 +533,16 @@ CAPS = [(r"\bDRN\b\.?\s*", "drawn by "), (r"\bENG\b\.?\s*", "eng. "), (r"\bCKD\b
 
 
 def _people():
-    """The archive's table of initials on the drawings (timelines/people.json): {'ELJ': 'Eugene L. Johnson', …}."""
+    """The library's table of initials on the drawings (style.json library.people): {'ELJ': 'Eugene L. Johnson', …}."""
     try:
-        return {k: v["name"] for k, v in json.load(open(P.full("timelines", "people.json"), encoding="utf-8"))["people"].items()}
-    except (OSError, ValueError, KeyError):
+        return {k: v["name"] for k, v in json.load(open(P.full(_lib("people", "timelines/people.json")), encoding="utf-8"))["people"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
         return {}
 
 
 PEOPLE = _people()
+CAPTION_SKIP = set(_words("caption_skip", ("DOC", "Archived", "promo", "PHOTO")))   # file-name tokens a caption leaves out
+CODE_FOLDER = _rx("code_folder", r"^[A-Z]{1,3}\d")      # a folder named by a model code: the caption leads with it
 
 
 def caption_for(path):
@@ -511,10 +553,10 @@ def caption_for(path):
     if re.fullmatch(r"(19|20)(\d\d|xx)", parts[0]):
         parts = parts[1:]
     folder = path.split("/")[-2]
-    code = folder if re.match(r"^[A-Z]{1,3}\d", folder) or folder.startswith("micro") else ""
+    code = folder if CODE_FOLDER and CODE_FOLDER.match(folder) else ""
     keep = []
     for t in parts:
-        if t in ("DOC", "AD", "wbsps", "WBSPS", "Archived", "promo", "PHOTO") or t == code:
+        if t in CAPTION_SKIP or t == code:
             continue
         who = re.fullmatch(r"(DRN|ENG|CKD|APP)\.?\s+([A-Z]{2,4})", t)      # a title block's initials: the person's name
         if who:
@@ -631,7 +673,7 @@ def build_slides(ep):
                                under=under(per[n - 1])))
         slides += per[n - 1]
     slides.append(dict(beat=len(ep["beats"]), kind="card", top=SERIES_TITLE, title=f"{AUTHOR}",
-                       sub=f"{SITES} · from the Ward-Beck Systems archive", under=under(per[-1], last=True)))
+                       sub=CLOSING_SUB, under=under(per[-1], last=True)))
     for s in slides:
         if s["kind"] == "pic":
             s["src"] = P.full(s["src"])
@@ -841,7 +883,7 @@ def page(title, nav, body):
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title>{e(title)}</title><style>{CSS}</style></head><body><main>"
             f"<header><h1>{e(SERIES_TITLE)}</h1><p>{e(SERIES_SUB)}</p><p>Script and timeline by {e(AUTHOR)} · {e(SITES)}</p></header>"
-            f"<nav>{nav}</nav>{body}<footer>Built by build_series.py from the Ward-Beck Systems archive · {e(SITES)}</footer></main></body></html>")
+            f"<nav>{nav}</nav>{body}<footer>{e(FOOTER)}</footer></main></body></html>")
 
 
 GENERATED = {"script.md", "script.html", "shot_list.csv", "media"}
@@ -896,7 +938,7 @@ def build_overview(all_slides):
     for ep in EPISODES:
         md.append(f"- Episode {num_s(ep)}: [{ep['title']}]({quote(ep_dir(ep))}/script.md) ({y(ep['span'][0])} – {y(ep['span'][1])}) · "
                   f"{len(all_slides[num_s(ep)])} slides · [video](Videos/{quote(video_name(ep))})")
-    with open(os.path.join(HERE, "Ward-Beck-Series.md"), "w") as f:
+    with open(os.path.join(HERE, OVERVIEW + ".md"), "w") as f:
         f.write("\n".join(md) + "\n")
     nav = "".join(f"<a href='{quote(ep_dir(ep))}/script.html'>{num_s(ep)}. {html.escape(ep['title'])}</a>" for ep in EPISODES)
     rows = "".join(
@@ -905,7 +947,7 @@ def build_overview(all_slides):
         + (f"<video controls preload='metadata' src='Videos/{quote(video_name(ep))}'></video>"
            if os.path.exists(os.path.join(HERE, "Videos", video_name(ep))) else "") + "</section>"
         for ep in EPISODES)
-    for name in ("index.html", "Ward-Beck-Series.html"):
+    for name in ("index.html", OVERVIEW + ".html"):
         with open(os.path.join(HERE, name), "w") as f:
             f.write(page(SERIES_TITLE, nav, rows))
 
@@ -950,4 +992,4 @@ if __name__ == "__main__":
     build_overview(all_slides)
     import editor
     editor.write_editor_data()          # what 'spript editor.html' shows when opened from the disk
-    print("Wrote index.html and Ward-Beck-Series.md/.html" + ("" if args.no_video else "; videos in Videos/"))
+    print(f"Wrote index.html and {OVERVIEW}.md/.html" + ("" if args.no_video else "; videos in Videos/"))
