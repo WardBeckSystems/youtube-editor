@@ -16,6 +16,7 @@ a message, and a problem code for the bus). Nothing here knows about HTTP or MQT
     preview(ep, shots)             render a shot with the ones either side; waits for it → {ok, video}
     suggest(near, beat, query, …)  library pictures that match what is said over a shot
     save_edits(ep, edits, later)   write edits.json, queue the render, re-plan → {ok, queued, planning, later}
+    saved(ep, later)               the page wrote episode.edl itself: queue the render, re-plan (the same answer)
     run(num, mode)                 'plan' (now) or 'render' (next in the queue)
 
 Renders run one at a time behind the editor (start() runs the queue): see the queue section below.
@@ -23,6 +24,7 @@ Renders run one at a time behind the editor (start() runs the queue): see the qu
 import hashlib, json, os, re, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import edl_file
 import edl_history
 import paths as P
 import style as style_guide
@@ -390,6 +392,30 @@ def save_edits(ep, edits, later=False):
     planning = False
     if later:                    # saved for later: kept, not rendered or planned until you save it again
         return dict(ok=True, queued=False, planning=False, later=True)
+    if m:
+        bg_add(m.group(1), soon=True)
+        if BG['ep'] != m.group(1) and (JOB['proc'] is None or JOB['proc'].poll() is not None):
+            _plan(m.group(1))
+            planning = True
+    return dict(ok=True, queued=bool(m), planning=planning)
+
+
+def saved(ep, later=False):
+    """The editor page saved the episode's EDL (<episode>.edl in its folder, its edit block the source — edl_file.py)
+    into the project itself: it renders again behind the editor once the edits have rested, and is re-planned at once when nothing else
+    is planning (as save_edits, without writing anything)."""
+    full = episode_dir(ep)
+    try:
+        _, src = edl_file.edits_for(full)
+    except edl_file.EdlError as e:
+        raise OpError(400, str(e), e.code)
+    if src is None or not src.endswith('.edl'):
+        raise OpError(400, 'no saved EDL with an APK-VIDEO-EDIT block in the episode folder: save it there from the editor',
+                      'video_editor_edl_invalid')
+    if later:
+        return dict(ok=True, queued=False, planning=False, later=True)
+    m = re.match(r'Episode ([\d.]+) - ', ep)
+    planning = False
     if m:
         bg_add(m.group(1), soon=True)
         if BG['ep'] != m.group(1) and (JOB['proc'] is None or JOB['proc'].poll() is not None):

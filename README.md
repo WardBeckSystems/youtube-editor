@@ -10,10 +10,11 @@ particular to one project now lives in its `style.json`, and the code holds gene
 | `ops.py` | Everything the editor can be asked to do, once: list and load episodes, browse the library, suggest pictures, save edits, plan, render, preview. `editor.py` and the APK.audio bus worker (EDITORS.Video) both call it |
 | `editor.py` | The standalone web server over `ops.py`: `python3 editor.py` opens `spript editor.html` at http://127.0.0.1:8767/editor/ |
 | `spript editor.html` | The episode editor: the timeline, the shots, their pictures and moves; saves to `Episode …/edits.json` |
-| `build_series.py` | Builds the project: script, viewing page, shot list and edit decision list; `--no-video` plans only, `--episode 2.1` one episode |
+| `build_series.py` | Builds the project: script, viewing page, shot list and edit decision list; `--no-video` plans only, `--episode 2.1` one episode, `--edl FILE` from a saved EDL |
 | `video.py` | Renders the shots, voices the script and stitches the episode |
 | `voice_bus.py` | The scratch voice from the voice_synth worker over the APK.audio bus, when `APK_VOICE_BUS` is set |
-| `edl_history.py` | The kept versions of each edit decision list, and what changed between them |
+| `edl_file.py` | The saved file of an edit: the episode's CMX 3600 EDL with the edits in a versioned `* APK-VIDEO-EDIT` comment block; the build reads its edits from the newest saved EDL (or `--edl FILE`) |
+| `edl_history.py` | The kept versions of each edit decision list (and of the saved EDL), and what changed between them |
 | `style.py` | Reads the project's style guide, `<project>/style.json` |
 | `paths.py` | Where the project, the library and the editor's own state are |
 
@@ -56,3 +57,16 @@ library.
 
 Needs: Python 3, ffmpeg, ImageMagick, OpenCV (`python3-opencv`), and Piper in `.tts/bin/piper` with its voices in
 `.tts/voices/` (or the voice_synth worker, with `paho-mqtt`).
+
+## The saved EDL
+
+`Episode …/episode.edl` (written by every plan) and `Episode …/<episode>.edl` (saved by the EDITORS.Video page) are
+CMX 3600 with the edits in a comment block NLEs skip:
+
+    * APK-VIDEO-EDIT 1 <payload bytes>
+    * <base64 of {"format": "apk-video-edit", "version": 1, "episode", "num", "edits": {…edits.json…}}, 76 a line>
+    * APK-VIDEO-EDIT-END
+
+The build takes an episode's edits from the newest of `<episode>.edl`, `episode.edl` and `edits.json` that reads, and
+writes the edits it applied back into `episode.edl`, so the saved file stays the one source of the edit. Since this
+block, `episode.edl` ends with it (the rest of the build's output is unchanged).

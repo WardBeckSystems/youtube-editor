@@ -153,14 +153,17 @@ def archive_and_delta(ep_dir, new_edl):
     return d
 
 
-def archive_edits(ep_dir):
-    """Before your edits.json is written over: keep the old one in history/<time>/."""
-    src = os.path.join(ep_dir, 'edits.json')
-    if not os.path.exists(src):
+def archive_edits(ep_dir, names=('edits.json', 'episode.edl')):
+    """Before your edits are written over — edits.json, or the saved EDL (episode.edl, whose edit block is the source
+    when it is the newer; edl_file.py) — keep the old ones in history/<time>/. The editor page does the same through its
+    folder handle before it writes episode.edl (EDITORS.Video js/localProject.js saveEdl)."""
+    have = [n for n in names if os.path.exists(os.path.join(ep_dir, n))]
+    if not have:
         return
     hist = os.path.join(ep_dir, 'history', stamp())
     os.makedirs(hist, exist_ok=True)
-    shutil.copy2(src, os.path.join(hist, 'edits.json'))
+    for n in have:
+        shutil.copy2(os.path.join(ep_dir, n), os.path.join(hist, n))
 
 
 def history(ep_dir, limit=40):

@@ -18,6 +18,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+import edl_file
 import paths as P
 TOOLS = P.EDITOR      # youtube-editor/: the build tools
 HERE = P.SERIES       # the project: an episode per folder
@@ -697,11 +698,18 @@ def build_slides(ep):
 #  "add":   [{"beat": beat title, "src": archive path, "caption"}, or {"beat", "srcs": [2 to 4 paths], "layout"} for a stack-up],
 #  "order": {beat title: [shot ids in the order you want them]}}
 
+EDL_IN = {}         # episode folder -> edits from an EDL named with --edl (the saved file is the source)
+
+
 def load_edits(ep):
+    """Your edits: from an EDL given with --edl, else the newest of the episode's saved EDL (<episode>.edl, episode.edl)
+    and its edits.json (edl_file.edits_for)."""
+    if ep_dir(ep) in EDL_IN:
+        return EDL_IN[ep_dir(ep)]
     try:
-        return json.load(open(os.path.join(HERE, ep_dir(ep), "edits.json"), encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+        return edl_file.edits_for(os.path.join(HERE, ep_dir(ep)))[0]
+    except edl_file.EdlError as e:
+        sys.exit(f"{ep_dir(ep)}: its saved EDL: {e} [{e.code}]")
 
 
 def edit_beats(ep, edits):
@@ -958,7 +966,17 @@ if __name__ == "__main__":
     ap.add_argument("--no-video", action="store_true", help="scripts, slides and pages only")
     ap.add_argument("--episode", help="only this episode, e.g. 6")
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--edl", help="build from this saved EDL's edits (its episode is the one it names); implies --episode")
     args = ap.parse_args()
+    if args.edl:
+        try:
+            got = edl_file.read(args.edl)
+        except (OSError, edl_file.EdlError) as e:
+            sys.exit(f"{args.edl}: {e} [{getattr(e, 'code', 'video_editor_edl_invalid')}]")
+        if got is None:
+            sys.exit(f"{args.edl}: no APK-VIDEO-EDIT block in it [video_editor_edl_invalid]")
+        EDL_IN[got["episode"]] = got["edits"]
+        args.episode = args.episode or got["num"]
     apply_titles()
     check_paths()
     tidy_stale({ep_dir(ep) for ep in EPISODES})
@@ -980,6 +998,7 @@ if __name__ == "__main__":
         video.use_style(ep["style"])
         if args.no_video:        # the edit decision list still, for the editor
             video.plan_episode(d, slides, [(t, x) for t, x, _ in ep["beats"]])
+            edl_file.embed(os.path.join(d, "episode.edl"), edl_file.payload(ep_dir(ep), num_s(ep), edits))
         else:
             final = video.render_episode(d, slides, [(t, x) for t, x, _ in ep["beats"]], ep_dir(ep), jobs=args.jobs)
             os.makedirs(os.path.join(HERE, "Videos"), exist_ok=True)
@@ -988,6 +1007,7 @@ if __name__ == "__main__":
                 if os.path.exists(old):
                     os.remove(old)
             os.link(final, link)
+            edl_file.embed(os.path.join(d, "episode.edl"), edl_file.payload(ep_dir(ep), num_s(ep), edits))
             build_episode(ep, slides)   # again, so its page carries the video
     build_overview(all_slides)
     import editor
