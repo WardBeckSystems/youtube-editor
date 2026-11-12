@@ -70,3 +70,7 @@ CMX 3600 with the edits in a comment block NLEs skip:
 The build takes an episode's edits from the newest of `<episode>.edl`, `episode.edl` and `edits.json` that reads, and
 writes the edits it applied back into `episode.edl`, so the saved file stays the one source of the edit. Since this
 block, `episode.edl` ends with it (the rest of the build's output is unchanged).
+
+<!-- wiki:smoke -->
+**Smoke test** — ✅ PASS 1/1 since 2026-11-12 00:15 EST — [results](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
+<!-- /wiki:smoke -->
