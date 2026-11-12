@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" data-no-chrome>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Episode Editor</title>
+<link rel="stylesheet" href="script-editor.css">
+</head>
+<body>
+<header>
+  <div id="appMenu">
+    <button id="appBtn" aria-haspopup="true" aria-expanded="false" title="Back to the viewer, and the rest of the archive">Episode Editor ▾</button>
+    <nav class="menu" role="menu">
+      <a role="menuitem" id="toViewer" href="../viewer.html" data-age>Archive Viewer <small></small></a>
+      <a role="menuitem" href="../YOU_TUBE/index.html" data-age>The series <small></small></a>
+      <hr><div class="hd">Episodes</div><div class="eps"></div><hr>
+      <a role="menuitem" href="../index.html" data-age>Archive index <small></small></a>
+      <a role="menuitem" href="../Home.html" data-age>Wiki home <small></small></a>
+      <a role="menuitem" href="../timeline.html" data-age>Timeline <small></small></a>
+      <a role="menuitem" href="../search.html" data-age>Search <small></small></a>
+    </nav>
+  </div>
+  <select id="epSel" aria-label="Episode"></select>
+  <input id="epTitle" aria-label="Episode title (also its folder and video file name)" title="The episode's title: also its folder and video file name" style="width:22ch">
+  <button id="play" title="Space: play from the In mark, or the start · J reverse, K stop, L forward from the playhead (again: faster) · I / O: mark In / Out (Alt: clear) · Home / End: the start / end of the timeline">▶ Play</button>
+  <button id="loop" title="Loop the selected clip, or In to Out when both are marked (Ctrl+L)">⟲ Loop</button>
+  <button id="abBtn" title="The A/B viewer: the two shots of a dissolve side by side; stop anywhere and edit either">A/B</button>
+  <span id="tc">00:00:00:00</span>
+  <span class="seg" id="mode"><button data-m="preview" class="on" title="The moves drawn live from the edit decision list">Preview</button><button data-m="video" title="The rendered episode">Rendered</button></span>
+  <button id="save" title="Save and render it in the background (Ctrl+S)">Save</button>
+  <button id="saveLater" title="Keep the edits without rendering them yet (Ctrl+Shift+S)">Save for later</button>
+  <button id="replan" title="Save, then rebuild the edit decision list: timings and cues (no video)">Re-plan</button>
+  <button id="render" class="primary" title="Save, then render this episode">Render</button>
+  <button id="checkBtn" title="The render, step by step: what is done, what is next, what is still to do">Checklist</button>
+  <button id="changes" title="What the last save changed in the edit decision list (the old one is kept in the episode's history/)">Changes</button>
+  <span id="status"></span>
+  <span id="bgq" title="Rendering behind the editor: saved edits re-render on their own"></span>
+</header>
+<div id="work">
+  <div id="left">
+    <div id="stageWrap"><div class="stage" id="stage"></div><div id="rnowtag"></div></div>
+    <div id="ab" hidden></div>
+    <div class="sash h" id="sashS" title="Drag to make the picture bigger or smaller"></div>
+    <div id="script"></div>
+    <div id="joblog"></div>
+  </div>
+  <div class="sash v" id="sashV" title="Drag to widen the properties"></div>
+  <aside id="right"></aside>
+</div>
+<div class="sash h" id="sashT" title="Drag to make the timeline taller or shorter"></div>
+<div id="tl">
+  <div id="tlbar">
+    <span>Zoom</span><input type="range" id="zoom" min="2" max="120" value="14" aria-label="Timeline zoom">
+    <span id="tlinfo"></span>
+    <span style="margin-left:auto">Drag a shot onto another: its edge puts it before or after, its middle swaps them; onto a title card: into that chapter · drag a shot's right edge to hold it longer · click a word to cue the selected shot</span>
+  </div>
+  <div id="tlscroll"><div id="tlin">
+    <div class="lane" id="ruler"></div>
+    <div class="lane" id="beats"><span class="lab">Chap</span></div>
+    <div class="lane" id="tt"><span class="lab">Titles</span></div>
+    <div class="lane" id="v2"><span class="lab">V2</span></div>
+    <div class="lane" id="v1"><span class="lab">V1</span></div>
+    <div class="lane" id="bv"><span class="lab" title="B-roll: stack-ups behind the A-roll pictures">B-roll</span></div>
+    <div class="lane" id="wl"><span class="lab">Script</span></div>
+    <div class="lane" id="a1"><span class="lab">A1</span></div>
+    <div id="cues"></div>
+    <div id="playhead"></div>
+  </div></div>
+</div>
+<dialog id="browse">
+  <div class="bar"><button id="bUp">↑ Up</button><input id="bPath" aria-label="Folder"><button id="bGo">Go</button><button id="bClose">Close</button></div>
+  <div id="bgrid"></div>
+</dialog>
+<section id="check" hidden aria-label="Render checklist">
+  <div class="hd"><div class="row"><b id="checkTitle">Checklist</b><button class="x" id="checkClose" title="Close">✕</button></div>
+    <div class="score" id="checkScore"></div><div class="meter"><i id="checkMeter" style="width:0"></i></div><div class="nx" id="checkNext"></div></div>
+  <ol id="checkList"></ol>
+</section>
+<dialog id="delta">
+  <div class="bar"><b id="deltaTitle">Changes</b><button id="deltaClose">Close</button></div>
+  <div id="deltaBody"></div>
+</dialog>
+<audio id="voice" preload="auto"></audio>
+<script src="editor_data.js"></script>
+<script src="script-editor.js"></script>
+<script src="script-editor-viewer.js"></script>
+<script src="script-editor-timeline.js"></script>
+<script src="script-editor-inspector.js"></script>
+<script src="script-editor-saving.js"></script>
+<script src="script-editor-wiring.js"></script>
+</body>
+</html>

@@ -8,8 +8,8 @@ particular to one project now lives in its `style.json`, and the code holds gene
 | File | What |
 |---|---|
 | `ops.py` | Everything the editor can be asked to do, once: list and load episodes, browse the library, suggest pictures, save edits, plan, render, preview. `editor.py` and the APK.audio bus worker (EDITORS.Video) both call it |
-| `editor.py` | The standalone web server over `ops.py`: `python3 editor.py` opens `spript editor.html` at http://127.0.0.1:8767/editor/ |
-| `spript editor.html` | The episode editor: the timeline, the shots, their pictures and moves; saves to `Episode …/edits.json` |
+| `editor.py` | The standalone web server over `ops.py`: `python3 editor.py` opens `script-editor.html` at http://127.0.0.1:8767/editor/ |
+| `script-editor.html` | The episode editor: the timeline, the shots, their pictures and moves; saves to `Episode …/edits.json`. Its look is `script-editor.css`; its code `script-editor.js` (state, loading, clock), then `script-editor-viewer.js`, `-timeline.js`, `-inspector.js`, `-saving.js` and `-wiring.js`, loaded in that order. The old name `spript editor.html` redirects |
 | `build_series.py` | Builds the project: script, viewing page, shot list and edit decision list; `--no-video` plans only, `--episode 2.1` one episode, `--edl FILE` from a saved EDL |
 | `video.py` | Renders the shots, voices the script and stitches the episode |
 | `voice_bus.py` | The scratch voice from the voice_synth worker over the APK.audio bus, when `APK_VOICE_BUS` is set |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The episode editor: 'spript editor.html', served with what it needs to save your edits and build the episodes.
+"""The episode editor: 'script-editor.html', served with what it needs to save your edits and build the episodes.
 
-Run:  python3 editor.py    then open http://127.0.0.1:8767/editor/spript%20editor.html (it opens for you)
+Run:  python3 editor.py    then open http://127.0.0.1:8767/editor/script-editor.html (it opens for you)
 
 What each route does is in ops.py (the APK.audio bus worker calls the same functions); this file is only the web server.
 
@@ -16,7 +16,7 @@ for you to put in the episode's folder.
 """
 import json, os, signal, sys, threading, webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, quote
+from urllib.parse import urlparse, parse_qs, quote, unquote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops
@@ -25,7 +25,8 @@ TOOLS = P.EDITOR      # youtube-editor/: the editor page, its data and the build
 HERE = P.SERIES       # the project: the episodes
 ARCHIVE = P.ARCHIVE   # the library, served as the root, so its pictures load by their own paths
 PORT = 8767
-PAGE = 'spript editor.html'
+PAGE = 'script-editor.html'
+OLD_PAGE = 'spript editor.html'     # the page's old name: a bookmark to it is sent on to PAGE
 # the names the build and older callers know
 episodes, editor_data, write_editor_data, render_preview, suggest = (ops.episodes, ops.editor_data, ops.write_editor_data,
                                                                      ops.render_preview, ops.suggest)
@@ -68,7 +69,12 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if u.path == '/editor/editor_data.js':           # always fresh when served
+        if unquote(u.path) == '/editor/' + OLD_PAGE:     # the old name: on to the page as it is called now
+            self.send_response(301)
+            self.send_header('Location', '/editor/' + quote(PAGE) + ('?' + u.query if u.query else ''))
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+        elif u.path == '/editor/editor_data.js':           # always fresh when served
             body = ops.editor_data().encode()
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript; charset=utf-8')
