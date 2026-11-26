@@ -2,8 +2,9 @@
 
 The project is a folder with a style.json and one folder per episode (a video); the library is the picture archive the
 episodes show. Set them with APK_VIDEO_PROJECT and APK_VIDEO_LIBRARY. WBS_SERIES and WBS_ARCHIVE are read when those are
-not set, and with neither, the project and the library sit beside this folder as ../YOU_TUBE and ../2026 (the layout the
-editor grew up in), so a checkout that worked before still does.
+not set, and with neither the editor looks where it is checked out: inside the project (the series repository carries it
+as the submodule YOU_TUBE/youtube-editor, so the project is .. and the library ../../2026), else beside it as ../YOU_TUBE
+and ../2026 (the layout the editor grew up in), so a checkout that worked before still does.
 
 Episodes name every file by one path, as if the project sat inside the library under its MOUNT name (style.json
 "project": {"mount": …}, else the project folder's own name): 'Products/…' is a picture in the library,
@@ -22,8 +23,10 @@ def _env(*names):
     return next((os.environ[n] for n in names if os.environ.get(n)), None)
 
 
-PROJECT = os.path.abspath(_env('APK_VIDEO_PROJECT', 'WBS_SERIES') or os.path.join(EDITOR, '..', 'YOU_TUBE'))
-LIBRARY = os.path.abspath(_env('APK_VIDEO_LIBRARY', 'WBS_ARCHIVE') or os.path.join(EDITOR, '..', '2026'))
+_INSIDE = os.path.isfile(os.path.join(EDITOR, '..', 'style.json'))   # checked out inside the project (a submodule)
+_HOME = os.path.join(EDITOR, '..') if _INSIDE else os.path.join(EDITOR, '..', 'YOU_TUBE')
+PROJECT = os.path.abspath(_env('APK_VIDEO_PROJECT', 'WBS_SERIES') or _HOME)
+LIBRARY = os.path.abspath(_env('APK_VIDEO_LIBRARY', 'WBS_ARCHIVE') or os.path.join(_HOME, '..', '2026'))
 STATE = os.path.abspath(_env('APK_VIDEO_STATE') or EDITOR)
 SERIES, ARCHIVE = PROJECT, LIBRARY        # the names the build and the editor were written with
 

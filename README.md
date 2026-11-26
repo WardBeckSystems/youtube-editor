@@ -22,15 +22,17 @@ particular to one project now lives in its `style.json`, and the code holds gene
 
 | Setting | What | When unset |
 |---|---|---|
-| `APK_VIDEO_PROJECT` | the project folder | `WBS_SERIES`, else `../YOU_TUBE` beside this folder |
-| `APK_VIDEO_LIBRARY` | the media library | `WBS_ARCHIVE`, else `../2026` beside this folder |
+| `APK_VIDEO_PROJECT` | the project folder | `WBS_SERIES`, else `..` when this is checked out inside it, else `../YOU_TUBE` beside it |
+| `APK_VIDEO_LIBRARY` | the media library | `WBS_ARCHIVE`, else `2026/` beside the project |
 | `APK_VIDEO_STATE` | logs, render queue, picture-look cache, `editor_data.js` | this folder |
 | `APK_VOICE_BUS` | the broker (`host` or `host:port`) to ask voice_synth for the scratch voice | Piper in `.tts/` |
 | `APK_FILE_STORE` | where voice_synth's wav is read from | `http://Storage-Portal` |
 | `APK_TTS_DIR` | Piper and its voices | `.tts/` |
 | `APK_VIDEO_MODELS` | OpenCV's face cascades | `.models/`, else OpenCV's own |
 
-So the Ward-Beck checkout works as it did: the three folders side by side, or `WBS_SERIES` / `WBS_ARCHIVE`.
+So the Ward-Beck checkout works with no settings: this repository is the submodule `youtube-editor/` of the series
+(WardBeckSystems/YOU_TUBE), which is the submodule `YOU_TUBE/` of WBSps.ca beside `2026/`. The older layout, the three
+folders side by side, still works, as do `WBS_SERIES` / `WBS_ARCHIVE`.
 
 Episodes name every file by one path, as if the project sat inside the library under its mount name: `Products/…` is a
 library picture and `YOU_TUBE/Episode 1 - …/video/voice.wav` is in the project.

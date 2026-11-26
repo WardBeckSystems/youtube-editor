@@ -8,7 +8,7 @@ Is `engine` deployed? Written by `.apk.scripts/smoke.py` from the module's own s
 
 | Check | Target | Result | Detail |
 |---|---|---|---|
-| pushed | [youtube-editor](https://github.com/LikeDotAudio/youtube-editor.git) | ✅ | HEAD is on origin |
+| pushed | [youtube-editor](https://github.com/WardBeckSystems/youtube-editor.git) | ✅ | HEAD is on origin |
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THIN/Softapps/EDITORS/EDITORS.Video/SRC/engine`
 

@@ -125,6 +125,8 @@ def spread(body, at, end):
 def place(items, words, text_len, voice_len, total):
     """Lengths for a beat's shots, and the beat's length. items: dicts with min, cue (word index or None), hold (fixed length)."""
     n = len(items)
+    if not n:
+        return [], total
     at = lambda k: LEAD + voice_len * words[k][1] / max(1, text_len) - PRE_CUT
     starts = [None] * n
     starts[0] = 0.0
