@@ -179,9 +179,13 @@ MODULE_DIRS = [os.path.join(top, cat, code) for top in PRODUCT_FOLDERS if os.pat
 
 
 def files_in(d):
-    full = P.full(d)
-    return sorted((os.path.join(d, f) for f in os.listdir(full) if f.lower().endswith(IMG + (".pdf",))
-                   and os.path.getsize(os.path.join(full, f)) > 40_000), key=lambda p: (-score(os.path.basename(p)), p))
+    """The pictures of a folder and of its kind folders (a module repo keeps them in PHOTOS/, MANUALS/, SCHEMATICS/…)."""
+    full, out = P.full(d), []
+    for dp, dns, fns in os.walk(full):
+        dns[:] = [x for x in dns if not x.startswith(("_", ".")) and x != "SOFTWARE"]
+        out += [os.path.join(d, os.path.relpath(os.path.join(dp, f), full)) for f in fns
+                if f.lower().endswith(IMG + (".pdf",)) and os.path.getsize(os.path.join(dp, f)) > 40_000]
+    return sorted(out, key=lambda p: (-score(os.path.basename(p)), p))
 
 
 STACK_SIZES = (2, 3, 4, 2, 4, 3)      # stack-ups take turns at these sizes, so no two in a row look alike
