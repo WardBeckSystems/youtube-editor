@@ -1,0 +1,26 @@
+{
+ "ruff C901 | edl_file.py | parse": [
+  12
+ ],
+ "ruff C901 | edl_history.py | delta": [
+  13
+ ],
+ "ruff C901 | ops.py | suggest": [
+  14
+ ],
+ "ruff C901 | series_parts/pictures.py | stackup": [
+  11
+ ],
+ "ruff C901 | series_parts/slides.py | build_slides": [
+  19
+ ],
+ "ruff C901 | series_parts/slides.py | edit_slides": [
+  20
+ ],
+ "ruff C901 | video_parts/episode.py | render_episode": [
+  11
+ ],
+ "ruff C901 | video_parts/plan.py | plan_episode": [
+  26
+ ]
+}
